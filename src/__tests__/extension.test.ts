@@ -1978,6 +1978,29 @@ describe("pi-clm entry point", () => {
 		} finally { await emit(harness, "session_shutdown", {}); }
 	});
 
+	test("Freehand silences pending prompts, all budget tiers and trailers without changing preferences", async () => {
+		const h = createHarness();
+		h.ctx.model = { contextWindow: 65_536 };
+		liveContextExtension(h.pi, { editingMode: "clm", sizeTrailer: true, budget: { contextBudget: 10_000 }, piCompactionSettings: PI_COMPACTION });
+		await emit(h, "session_start", { reason: "startup" });
+		const config = (args: string) => h.commands.get("clm").handler(args, h.ctx);
+		const ask = async (size: number) => JSON.stringify(await emit(h, "context", { messages: [{ role: "user", content: "x".repeat(size * 4) }] }));
+		const result = { content: [{ type: "text", text: "test" }] };
+		try {
+			await emit(h, "session_before_compact", { reason: "threshold", preparation: { settings: PI_COMPACTION, tokensBefore: 50_000 } });
+			assert.match(await ask(1), /sent this automatically/);
+			await config("config compaction freehand");
+			for (const n of [5100, 7600, 8100, 9100, 51000]) assert.doesNotMatch(await ask(n), /CLM BUDGET|sent this automatically/);
+			assert.equal((await emit(h, "tool_result", result))[0], undefined);
+			await config("config compaction auto");
+			assert.doesNotMatch(await ask(1), /sent this automatically/);
+			assert.match(await ask(5100), /CLM BUDGET/);
+			assert.match(JSON.stringify(await emit(h, "tool_result", result)), /after this result/);
+			await config("off");
+			assert.doesNotMatch(await ask(9100), /CLM BUDGET/);
+		} finally { await emit(h, "session_shutdown", {}); }
+	});
+
 	test("Freehand selection survives branch restore and resets to the configured policy", async () => {
 		const h = createHarness();
 		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "on" });

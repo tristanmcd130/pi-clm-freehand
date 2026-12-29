@@ -395,6 +395,10 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 			next.reminders.join(",") !== settings.reminders.join(",");
 		budgetPolicy = staged.budgetPolicy;
 		observationCap = staged.observationCap;
+		if (nativeCompaction !== next.compaction) {
+			autoCompact = undefined;
+			budgetTracker.reset();
+		}
 		nativeCompaction = next.compaction;
 		oneToolPerTurn = next.oneTool;
 		sizeTrailer = next.trailer;
@@ -704,6 +708,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 
 	function setEnabled(enabled: boolean, ctx: ExtensionContext): void {
 		if (enabled === state.enabled) return;
+		autoCompact = undefined;
 		if (enabled) {
 			persistOutcome({ ...state, enabled: true, event: { kind: "enabled", at: new Date().toISOString() } });
 		} else {
@@ -1010,6 +1015,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		};
 		lastBudgetReading = reading;
 		projectionReplaced = false;
+		if (nativeCompaction === "freehand") return undefined;
 		const tier = budgetTracker.observe(reading, budgetTiers(budgetPolicy, reading.budget, reading.reserve));
 		if (!tier) return undefined;
 		return budgetNoticeText(reading, tier, store?.filePath);
@@ -1696,7 +1702,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		}
 		// Pending automatic compaction (#39): ask on every request until the model's edit is
 		// accepted, with the size of this request.
-		if (editingMode === "clm" && autoCompact && state.revision === autoCompact.revision) {
+		if (editingMode === "clm" && nativeCompaction === "auto" && autoCompact && state.revision === autoCompact.revision) {
 			const prompt = autoCompactPrompt(ctx, estimateRequestTokens(ctx, modelEffectiveMessages, notices), autoCompact.threshold);
 			if (prompt) notices.push(prompt);
 		}
@@ -2042,7 +2048,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 	}
 
 	pi.on("tool_result", (event, ctx) => {
-		if (!sizeTrailer || !state.enabled) return undefined;
+		if (!sizeTrailer || !state.enabled || nativeCompaction === "freehand") return undefined;
 		const resolved = resolveBudget(budgetPolicy, ctx.model?.contextWindow);
 		if (!resolved) return undefined;
 		const content = Array.isArray(event.content) ? [...event.content] : [];
