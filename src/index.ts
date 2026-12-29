@@ -46,6 +46,7 @@ import {
 } from "./continuity.ts";
 import { MirrorStore } from "./mirror-store.ts";
 import { promptTokens } from "./usage.ts";
+import { resourceMeter } from "./meter.ts";
 import {
 	BudgetTracker,
 	EstimateCalibrator,
@@ -541,7 +542,19 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		if (!projected) return undefined;
 		let effective = selectContextVisibleMessages(projected.messages);
 		if (editingMode === "clm") effective = capObservations(effective, observationCap);
-		return estimateRequestTokens(ctx, withManagedContinuity(effective, continuityMessage(ctx, effective)));
+		const continuity = continuityMessage(ctx, effective);
+		const messages = withManagedContinuity(effective, continuity);
+		if (nativeCompaction !== "freehand") return estimateRequestTokens(ctx, messages);
+		const notices = [pendingNotice, continuitySizeNotice(continuity)].filter((s): s is string => Boolean(s));
+		return meterReading(ctx, messages, notices).estimated;
+	}
+
+	function meterReading(ctx: ExtensionContext, messages: LiveContextMessage[], notices: string[]) {
+		const format = resourceMeter(ctx.sessionManager.getBranch(), Date.now());
+		const window = ctx.model?.contextWindow;
+		const provisional = format(estimateRequestTokens(ctx, messages, notices), window);
+		const estimated = estimateRequestTokens(ctx, messages, [...notices, provisional]);
+		return { estimated, line: format(estimated, window) };
 	}
 
 	/** Calibrated sizes for status text: the next request, and raw vs sent messages. */
@@ -1693,6 +1706,11 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		]
 			.filter((notice): notice is string => Boolean(notice));
 		pendingNotice = undefined;
+		if (editingMode === "clm" && nativeCompaction === "freehand") {
+			const reading = meterReading(ctx, modelEffectiveMessages, notices);
+			notices.push(reading.line);
+			if (lastBudgetReading) lastBudgetReading.estimated = reading.estimated;
+		}
 		// Pi's threshold rule, applied here too (#39). Pi checks it before each model call, but in
 		// a run that is one long turn it skips silently when the newest tool batch alone exceeds
 		// its keepRecentTokens: it finds nothing to summarise and never fires

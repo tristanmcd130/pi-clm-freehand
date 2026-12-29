@@ -2065,6 +2065,36 @@ describe("pi-clm entry point", () => {
 		} finally { await emit(h, "session_shutdown", {}); }
 	});
 
+	test("Freehand appends one transient estimate for the whole batch, independent of stats", async () => {
+		for (const stats of [false, true]) {
+			const h = createHarness();
+			liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "freehand", stats, budget: { contextBudget: 9999 }, observationCap: { maxCharacters: 300 } });
+			await emit(h, "session_start", { reason: "startup" });
+			try {
+				const prompt = (await emit(h, "before_agent_start", { systemPrompt: "base" }))[0].systemPrompt;
+				const path = prompt.match(/mirrored at `([^`]+)`/)[1];
+				const messages = [{ role: "user", content: "original " + "x".repeat(12000) }];
+				const ask = async () => (await emit(h, "context", { messages }))[0].messages;
+				const first = (await ask()).at(-1).content;
+				assert.match(first, /turn 0 \| context ~3,\d+ \|/);
+				assert.doesNotMatch(await readFile(path, "utf8"), /\[CLM\]/);
+				await writeFile(path, (await readFile(path, "utf8")).replace(messages[0].content, "finding"));
+				await emit(h, "turn_end", {});
+				for (const id of [1, 2, 3]) messages.push({ role: "toolResult", content: `${id}:` + "z".repeat(3000) });
+				for (let i = 0; i < 2; i++) {
+					const output = await ask();
+					assert.match(output.at(-1).content, /turn 0 \| context ~\d{1,3} \|/);
+					assert.equal(output.filter((m: LiveContextMessage) => m.role === "toolResult").length, 3);
+					assert.doesNotMatch(JSON.stringify(output.slice(0, -1)), /\[CLM\]|original/);
+				}
+				await writeFile(path, (await readFile(path, "utf8")).replace("revision=1", "revision=99"));
+				await emit(h, "turn_end", {});
+				assert.match(JSON.stringify(await ask()), /Edit rejected.*\[CLM\]/);
+				assert.doesNotMatch(JSON.stringify(h.branch), /\[CLM\]/);
+			} finally { await emit(h, "session_shutdown", {}); }
+		}
+	});
+
 	test("Freehand selection survives branch restore and resets to the configured policy", async () => {
 		const h = createHarness();
 		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "on" });
