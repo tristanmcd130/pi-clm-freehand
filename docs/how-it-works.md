@@ -30,14 +30,19 @@ the model how much room it has.
 
 ## What runs without the model
 
-- **Compaction at the window** — when the context nears the model's window, where Pi would
+- **Compaction at the window (default `auto`)** — when the context nears the model's window, where Pi would
   compact, the model is asked to compact its own context first; Pi's summary runs only if
   that does not help.
 - **Calibration** — the size estimate is corrected against the provider's own count of
   each request, so dense content (code, random strings) does not slip past the budget.
 
-Manual `/compact` still works,
-but it summarizes the raw history and resets the projection; `/clm-compact` asks the model
+With `compaction: freehand`, the model receives a resource meter instead of automatic
+edit requests. Pi threshold events that a recent edit made unnecessary are cancelled;
+real window pressure or overflow can lead directly to a Pi summary. If the edited view
+cannot be safely summarized, Freehand warns and keeps the edit instead of exposing
+discarded history to the summarizer. The run may stop.
+
+Manual `/compact` still works and resets the projection on successful summarization; `/clm-compact` asks the model
 to do the compaction by editing its mirror, with a fixed prompt you can replace.
 
 ## Compute accounting

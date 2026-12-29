@@ -21,7 +21,7 @@ Values keep their case (paths), names do not.
 | `budget`         | token budget the reminders measure against; either a number or a percentage of the model's context window                                            | `200k`, `1.5m`, `200000`, `80%`, or `window` | model window |
 | `reserve`        | generation headroom kept below the budget; the last reminder fires at budget − reserve                            | `2048`, `2k`                                  | `2048`       |
 | `reminders`      | budget fractions at which a `[CLM BUDGET]` note is added to the model's context                                   | `50/75/90%`, `75/90%`, `90%`, `off`           | `50/75/90%`  |
-| `compaction`     | Pi's automatic compaction: `auto` has the model compact first at Pi's threshold, Pi's as fallback; `off` cancels it; `on` leaves Pi alone | `auto`, `off`, `on`                          | `auto`       |
+| `compaction`     | Pi's automatic compaction: `auto` has the model compact first at Pi's threshold, Pi's as fallback; `off` cancels it; `on` leaves Pi alone; `freehand` uses a meter and emergency recovery | `auto`, `off`, `on`, `freehand`                          | `auto`       |
 | `cap`            | max characters kept per tool result (head + tail)                                                                 | `10k`, `10000`, `10k:0.5` (head fraction), `off` | off       |
 | `steering`       | markdown file with your context-management strategy, appended to the system prompt                                | `house` (the bundled `steering/house-brief.md`), a path, `none` | off |
 | `one-tool`       | paper-harness parity: block every tool call after the first in a turn                                             | `on`, `off`                                   | off          |
@@ -70,7 +70,7 @@ saying which variable is wrong.
 | `PI_CLM_BUDGET`             | a number of tokens, e.g. `200000`, or a percentage of the model window, e.g. `80%` (unset = the model window)                             | `budget`        |
 | `PI_CLM_RESERVE`            | a number of tokens, e.g. `2048`                                                  | `reserve`       |
 | `PI_CLM_REMIND_AT`          | fractions separated by commas, e.g. `0.5,0.75,0.9`; `off` or `none` for no reminders | `reminders` |
-| `PI_CLM_NATIVE_COMPACTION`  | `auto`, `off` or `on`                                                            | `compaction`    |
+| `PI_CLM_NATIVE_COMPACTION`  | `auto`, `off`, `on` or `freehand`                                                            | `compaction`    |
 | `PI_CLM_OBSERVATION_CAP`    | a number of characters, e.g. `10000`, or `10000:0.5` with the head fraction; `off` or `0` | `cap`  |
 | `PI_CLM_STEERING`           | a path to a markdown file (for the bundled brief, its path: `<package>/steering/house-brief.md`); `none` or `off` | `steering` |
 | `PI_CLM_ONE_TOOL_PER_TURN`  | `1`, `true`, `on` or `yes`; anything else is off                                 | `one-tool`      |
@@ -79,6 +79,18 @@ saying which variable is wrong.
 | `PI_CLM_ESTIMATE_FACTOR`    | a number from 1 to 4: the prior for the size calibration (dense data: `2`)        | —               |
 | `PI_CLM_STATS`              | `1`, `true`, `on` or `yes`: record the [reused prefix](#accounting-records) per reply; anything else is off | `stats` (file only) |
 
+## Freehand profile
+
+Select `/clm config compaction freehand`, set `{"compaction":"freehand"}` in the settings file,
+or export `PI_CLM_NATIVE_COMPACTION=freehand`. The meter replaces reminders and new per-tool
+trailers without changing their configured values. Automatic `/clm-compact` prompting stops.
+Explicit commands, caps and steering still apply. Switch back with `/clm config compaction auto`
+or restore your previous setting. This does not undo accepted edits or summaries.
+
+Pi's window minus **Pi's** `compaction.reserveTokens`, not the CLM budget or reserve, governs
+emergency summaries. Keep Pi auto-compaction enabled for recovery. No preflight is guaranteed:
+a large tool batch can overflow, and cancelling an unsafe summary can end a run.
+
 ## Notes
 
 - **Budget.** A percentage like `80%` means 80% of the model's context window, so the
@@ -86,7 +98,7 @@ saying which variable is wrong.
   `floor(window × percent / 100)`. It needs a known window; without one there is no fixed
   budget (same as `window`). A percentage and a token count are mutually exclusive —
   setting one clears the other. The budget only drives the reminders: when the context
-  nears the model's window, Pi's compaction threshold decides, and the model is asked to
+  nears the model's window, Pi's compaction threshold decides, and in `auto` the model is asked to
   compact first. On a small window with large tool results, raise Pi's
   `compaction.reserveTokens` so one more request still fits when it fires. In a replay of
   benchmark runs on a 64k window (about 11k tokens added per turn, up to 28k), Pi's default
