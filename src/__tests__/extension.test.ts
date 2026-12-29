@@ -1727,6 +1727,15 @@ describe("pi-clm entry point", () => {
 			} finally { await emit(harness, "session_shutdown", {}); }
 		}
 
+		const restored = make();
+		try {
+			await editBigResults(restored);
+			await restored.commands.get("clm").handler("config compaction freehand", restored.ctx);
+			await emit(restored, "session_start", { reason: "resume" });
+			const result = await emit(restored, "session_before_compact", compactEvent(restored, "threshold", 60_000));
+			assert.deepEqual(result[0], { cancel: true });
+		} finally { await emit(restored, "session_shutdown", {}); }
+
 		const partial = make(async (preparation: any) => ({ summary: JSON.stringify(preparation.messagesToSummarize) }));
 		try {
 			await editBigResults(partial);
@@ -1976,6 +1985,29 @@ describe("pi-clm entry point", () => {
 			assert.equal(asked(quietSent).length, 0);
 			await emit(quiet, "session_shutdown", {});
 		} finally { await emit(harness, "session_shutdown", {}); }
+	});
+
+	test("Freehand defers to Pi at a real emergency, never at equality or on stale capped history", async () => {
+		for (const capped of [false, true]) {
+			const message = { role: "toolResult", toolCallId: "a", toolName: "read", content: [{ type: "text", text: "a".repeat(240_000) }] };
+			const h = createHarness([{ type: "message", id: "m", parentId: null, message }]);
+			h.ctx.model = { contextWindow: 65_536 };
+			h.ctx.sessionManager.getLeafId = () => "m";
+			liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "freehand", observationCap: capped ? { maxCharacters: 200 } : {}, piCompactionSettings: { ...PI_COMPACTION, enabled: !capped } });
+			await emit(h, "session_start", { reason: "startup" });
+			const check = async (tokensBefore: number, reason = "threshold") => (await emit(h, "session_before_compact", { reason, preparation: { tokensBefore, settings: PI_COMPACTION } }))[0];
+			try {
+				assert.doesNotMatch(JSON.stringify(await emit(h, "context", { messages: [message] })), /sent this automatically/);
+				for (const size of [49_151, 49_152]) assert.deepEqual(await check(size), { cancel: true });
+				assert.deepEqual(await check(60_000), capped ? { cancel: true } : undefined);
+				if (!capped) {
+					h.ctx.model = undefined;
+					assert.equal(await check(1), undefined);
+					assert.equal(await check(1, "overflow"), undefined);
+				}
+				assert.equal(h.sentUserMessages.length, 0);
+			} finally { await emit(h, "session_shutdown", {}); }
+		}
 	});
 
 	test("Freehand silences pending prompts, all budget tiers and trailers without changing preferences", async () => {

@@ -1775,6 +1775,12 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		// safe one: never the raw history.
 		const editedSinceReply = lastRequestRevision !== undefined && state.revision !== lastRequestRevision;
 		const piSize = typeof event.preparation?.tokensBefore === "number" ? event.preparation.tokensBefore : undefined;
+		if (nativeCompaction === "freehand") {
+			// On restore the latest usage may still describe the pre-edit request.
+			const stale = editedSinceReply || (state.checkpoint && lastRequestRevision === undefined) || observationCap.maxCharacters !== undefined;
+			const effectiveSize = stale ? estimateNextRequestFromSession(ctx) : piSize;
+			return effectiveSize !== undefined && effectiveSize <= threshold ? { cancel: true } : undefined;
+		}
 		const estimated = editedSinceReply ? estimateNextRequestFromSession(ctx) : undefined;
 		const size = estimated ?? piSize;
 		if (size === undefined) return undefined;
