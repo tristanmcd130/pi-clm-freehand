@@ -26,6 +26,14 @@ pi install /path/to/pi-clm
 Do not load pi-clm together with the original live-context extension; they share
 session entry types.
 
+## Offline Freehand smoke test
+
+After the frozen install, run `python3 docs/examples/freehand_smoke.py`. It uses the pinned
+Pi CLI with isolated temporary sessions and a scripted loopback provider. Verified with Pi
+1.8.0: both short runs made one request. Both staged runs took three requests to read a
+log, replace it with the exact finding and answer, plus one to resume. Switching Freehand
+back to auto added a fifth request without a meter. Neither mode needed a summary.
+
 ## Comparing Freehand with auto
 
 Use fresh sessions with identical model, effort, tools, task, window, Pi reserve and
