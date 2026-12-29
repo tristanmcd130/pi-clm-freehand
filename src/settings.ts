@@ -27,7 +27,7 @@ export interface ClmSettings {
 	reserve: number;
 	/** Reminder fractions of the budget; empty disables reminders (including the reserve one). */
 	reminders: number[];
-	compaction: "auto" | "off" | "on";
+	compaction: "auto" | "off" | "on" | "freehand";
 	/** Characters kept per tool result; undefined disables the cap. */
 	cap?: number;
 	capHead: number;
@@ -52,7 +52,7 @@ export interface ClmSettingsEntry {
 export function defaultClmSettings(input: {
 	budget?: { contextBudget?: number; contextBudgetPercent?: number; reserve?: number; remindAtFractions?: readonly number[] };
 	overflow?: { mode?: "withhold" | "off" };
-	nativeCompaction?: "auto" | "off" | "on";
+	nativeCompaction?: ClmSettings["compaction"];
 	observationCap?: { maxCharacters?: number; headFraction?: number };
 	steeringPath?: string;
 	oneToolPerTurn?: boolean;
@@ -102,7 +102,7 @@ const VALID_OVERRIDE: Record<keyof ClmSettings, (value: unknown) => boolean> = {
 	budgetPercent: (value) => value === null || (isNumber(value) && value > 0 && value <= 100),
 	reserve: (value) => isNumber(value) && value >= 0,
 	reminders: (value) => Array.isArray(value) && value.every((fraction) => isNumber(fraction) && fraction > 0 && fraction < 1),
-	compaction: (value) => value === "auto" || value === "off" || value === "on",
+	compaction: (value) => value === "auto" || value === "off" || value === "on" || value === "freehand",
 	cap: (value) => value === null || (isNumber(value) && value >= 200),
 	capHead: (value) => isNumber(value) && value > 0 && value <= 1,
 	steering: isPath,
@@ -233,12 +233,12 @@ export const CLM_SETTINGS: readonly ClmSettingDescriptor[] = [
 	{
 		key: "compaction",
 		label: "Pi compaction",
-		description: "auto: at Pi's threshold the model compacts its own context first, Pi's compaction is the fallback · off: always cancel · on: Pi default. Manual /compact always works. Env: PI_CLM_NATIVE_COMPACTION.",
-		choices: ["auto", "off", "on"],
+		description: "auto: at Pi's threshold the model compacts its own context first, Pi's compaction is the fallback · off: always cancel · on: Pi default · freehand: meter and emergency recovery without prompts. Manual /compact always works. Env: PI_CLM_NATIVE_COMPACTION.",
+		choices: ["auto", "off", "on", "freehand"],
 		format: (settings) => settings.compaction,
 		parse: (text) => {
 			const value = text.trim().toLowerCase();
-			if (value !== "auto" && value !== "off" && value !== "on") throw new Error(`Pi compaction must be auto, off or on, got "${text}"`);
+			if (value !== "auto" && value !== "off" && value !== "on" && value !== "freehand") throw new Error(`Pi compaction must be auto, off, on or freehand, got "${text}"`);
 			return { compaction: value };
 		},
 	},

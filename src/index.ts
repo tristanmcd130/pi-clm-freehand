@@ -230,7 +230,7 @@ export interface LiveContextExtensionOptions {
 	 * the fallback (#39). `off` cancels every automatic compaction (manual /compact still
 	 * works). `on` leaves Pi alone.
 	 */
-	nativeCompaction?: "auto" | "off" | "on";
+	nativeCompaction?: ClmSettings["compaction"];
 	/** Initial estimator calibration factor (≥1); learned from provider counts afterwards. */
 	estimateFactor?: number;
 	/**
@@ -635,7 +635,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 			calibrator.sampleCount === 0
 				? `          estimate not calibrated yet (characters ÷ 4 until the provider reports a size)`
 				: `          estimate ×${calibrator.factor.toFixed(2)}, calibrated from ${calibrator.sampleCount} provider count${calibrator.sampleCount === 1 ? "" : "s"}`,
-			`Compact   ${nativeCompaction === "on" ? "Pi's automatic compaction, unchanged" : nativeCompaction === "off" ? "Pi's automatic compaction off" : `at Pi's threshold${compactionThreshold !== undefined ? ` (${formatTokens(compactionThreshold)})` : ""} the model compacts first, Pi's compaction is the fallback`}`,
+			`Compact   ${nativeCompaction === "freehand" ? "Freehand: model-led, Pi emergency recovery" : nativeCompaction === "on" ? "Pi's automatic compaction, unchanged" : nativeCompaction === "off" ? "Pi's automatic compaction off" : `at Pi's threshold${compactionThreshold !== undefined ? ` (${formatTokens(compactionThreshold)})` : ""} the model compacts first, Pi's compaction is the fallback`}`,
 			// The steering hash identifies an experiment arm exactly (matches `sha256sum`).
 			`Records   prefix reuse ${recorder ? "on" : "off"} (read-only: set at startup with "stats" or PI_CLM_STATS)`,
 			...(steering ? [`Prompt    steering ${steering.name} (sha256sum ${steering.hash}…) · ${steering.path}`] : []),

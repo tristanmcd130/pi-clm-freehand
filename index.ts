@@ -33,7 +33,7 @@ import { steeringPathFromEnv } from "./src/steering.ts";
  * - PI_CLM_NATIVE_COMPACTION — "auto" (default): at Pi's compaction threshold, ask the model
  *   to compact its own context first, with Pi's compaction as the fallback; "off": cancel all
  *   automatic compaction;
- *   "on": Pi default.
+ *   "on": Pi default; "freehand": meter and emergency recovery without prompts.
  * - PI_CLM_STATS — "on": append one small `pi-clm-stats` session entry per model reply with
  *   the prompt prefix its request reused (prefix match), for prefix-match FLOPs after the run
  *   with docs/examples/clm_stats.py. Off by default; never sent to the model.
@@ -43,11 +43,11 @@ function flagFromEnv(name: string, env: NodeJS.ProcessEnv = process.env): boolea
 	return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
 }
 
-function nativeCompactionFromEnv(env: NodeJS.ProcessEnv = process.env): "auto" | "off" | "on" | undefined {
+function nativeCompactionFromEnv(env: NodeJS.ProcessEnv = process.env): LiveContextExtensionOptions["nativeCompaction"] {
 	const raw = env.PI_CLM_NATIVE_COMPACTION?.trim();
 	if (!raw) return undefined;
-	if (raw === "auto" || raw === "off" || raw === "on") return raw;
-	throw new Error(`PI_CLM_NATIVE_COMPACTION must be auto, off or on, got ${raw}`);
+	if (raw === "auto" || raw === "off" || raw === "on" || raw === "freehand") return raw;
+	throw new Error(`PI_CLM_NATIVE_COMPACTION must be auto, off, on or freehand, got ${raw}`);
 }
 
 /** The settings file's defaults, each replaced by its environment variable when that is set. */

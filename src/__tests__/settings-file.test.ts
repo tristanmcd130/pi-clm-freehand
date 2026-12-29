@@ -141,6 +141,11 @@ describe("settings file and environment", () => {
 	});
 
 	test("the file sets the defaults when the environment is silent", () => {
+		const path = write({ compaction: "freehand" });
+		assert.equal(clmOptions({}, path).nativeCompaction, "freehand");
+		assert.equal(clmOptions({ PI_CLM_NATIVE_COMPACTION: "on" }, path).nativeCompaction, "on");
+		assert.equal(clmOptions({ PI_CLM_NATIVE_COMPACTION: "freehand" }, file()).nativeCompaction, "freehand");
+		assert.throws(() => clmOptions({ PI_CLM_NATIVE_COMPACTION: "other" }, path), /PI_CLM_NATIVE_COMPACTION/);
 		const options = clmOptions({}, file());
 		assert.deepEqual(resolveBudgetPolicy(options.budget), { contextBudget: 200_000, reserve: 4000, remindAtFractions: [], remindAtReserve: false });
 		assert.deepEqual(options.observationCap, { maxCharacters: 10_000, headFraction: 0.5 });

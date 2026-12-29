@@ -1978,6 +1978,19 @@ describe("pi-clm entry point", () => {
 		} finally { await emit(harness, "session_shutdown", {}); }
 	});
 
+	test("Freehand selection survives branch restore and resets to the configured policy", async () => {
+		const h = createHarness();
+		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "on" });
+		await emit(h, "session_start", { reason: "startup" });
+		try {
+			await h.commands.get("clm").handler("config compaction freehand", h.ctx);
+			await emit(h, "session_tree", {});
+			assert.match(await clmSettingsText(h), /Compact +Freehand/);
+			await h.commands.get("clm").handler("config reset", h.ctx);
+			assert.match(await clmSettingsText(h), /Pi compaction +on/);
+		} finally { await emit(h, "session_shutdown", {}); }
+	});
+
 	test("CLM: nativeCompaction=off cancels every automatic compaction but not /compact", async () => {
 		const harness = createHarness();
 		liveContextExtension(harness.pi, { editingMode: "clm", nativeCompaction: "off" });
