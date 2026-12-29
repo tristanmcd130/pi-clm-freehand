@@ -2126,6 +2126,29 @@ describe("pi-clm entry point", () => {
 		} finally { await emit(h, "session_shutdown", {}); }
 	});
 
+	test("Freehand guidance composes with steering on both prompt APIs", async () => {
+		const h = createHarness();
+		liveContextExtension(h.pi, { editingMode: "clm" });
+		await emit(h, "session_start", { reason: "startup" });
+		try {
+			await h.commands.get("clm").handler("config steering house", h.ctx);
+			for (const mode of ["freehand", "auto", "on", "off"]) {
+				await h.commands.get("clm").handler(`config compaction ${mode}`, h.ctx);
+				const sections: Record<string, string> = {};
+				await emit(h, "before_agent_start", { systemPrompt: "base", systemPromptOptions: { sections } });
+				const legacy = (await emit(h, "before_agent_start", { systemPrompt: "base" }))[0].systemPrompt;
+				for (const prompt of [legacy, sections.live_context_management]) {
+					assert.match(prompt, /CTX_TURN/);
+					assert.match(prompt, /annotation tools/i);
+					assert.match(prompt, /house-brief\.md/);
+					assert.equal(prompt.includes("[CLM] meter"), mode === "freehand");
+				}
+				const output = await emit(h, "context", { messages: rawConversation() });
+				assert.equal(JSON.stringify(output).includes("[CLM] turn"), mode === "freehand");
+			}
+		} finally { await emit(h, "session_shutdown", {}); }
+	});
+
 	test("Freehand selection survives branch restore and resets to the configured policy", async () => {
 		const h = createHarness();
 		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "on" });

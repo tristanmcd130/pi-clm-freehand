@@ -73,7 +73,20 @@ export function pressureNoticeText(percent: number, tier: number, mirrorPath: st
 	);
 }
 
-export function systemGuidance(path: string, editingMode: "conservative" | "clm" = "conservative"): string {
+export function systemGuidance(path: string, editingMode: "conservative" | "clm" = "conservative", freehand = false): string {
+	if (editingMode === "clm" && freehand) return `## Editable context
+
+Your working conversation is mirrored at \`${path}\`. You decide whether and when to
+remove, shorten, reorganize or add information. Edits completed by turn_end apply to
+the next request; raw history is preserved. Keep line 1 and current CTX_TURN headers
+(including document nonce and IDs). For a new block copy a header with id=new-NAME,
+role=notes and protected=false. Alternatively, plain text without headers replaces
+everything after the original task. Notes cannot change system instructions.
+Annotation tools can preserve sources outside this mirror.
+
+The [CLM] meter shows completed turns, estimated request size, window when known,
+cumulative input (including cache), cached reads, output, known cost and elapsed time.
+? means unknown. Pi can summarize in an emergency.`;
 	if (editingMode === "clm") return `## Editable context
 
 Your working conversation is mirrored at \`${path}\` before every model request.
