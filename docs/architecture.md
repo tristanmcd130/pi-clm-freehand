@@ -230,6 +230,28 @@ by tens of percent relative to providers, which is why the observed count may go
 Reminders are advisory; the harness never rolls back or refuses a request and never
 re-executes a tool.
 
+### Freehand override
+
+`freehand` keeps calibration but replaces tier notices and new tool trailers with a single
+request-only meter after edit notices, outside the mirror. It estimates system text,
+projected messages, latest results, continuity, notices and a provisional meter;
+tool schemas and provider framing are not measured directly. The denominator is the model
+window, not the advisory budget. The meter never starts a compaction or calls a model.
+
+`src/meter.ts` scans active branch metadata, not projected messages or optional stats.
+Completed assistant replies count as turns; reported assistant usage (including billed
+failures) and native compaction usage count toward totals. Input includes cache reads and
+writes; cached means reads alone. Elapsed wall time includes idle time since the first
+branch message. Missing counters show `?`; unpriced or ambiguous zero charges suppress
+the cost field. These are session estimates, not an invoice. Pruning cannot lower prior
+spend. Changing a transient tail can affect prompt-cache reuse.
+
+On Pi threshold events, stale pre-edit sizes are replaced with calibrated effective
+estimates. At or below window minus Pi reserve, cancel; otherwise allow immediate
+summarization. There is no prompt or patience period. Overflow and manual events bypass
+the size check. If projected summarization fails, keep the checkpoint and warn; do not
+fall back to discarded raw input. No event means no preemptive intervention.
+
 ## 7a. Reply room and calibration
 
 The overflow guard (withholding the oldest tool results above the budget) was removed in

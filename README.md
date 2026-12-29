@@ -41,6 +41,18 @@ context-length error, because Pi's own compaction does not always run there.
 In the panel: `1–4` or `Tab` switch pages, `← →` step through compaction points, `z`
 zooms the chart, `Enter` opens the selection, `q` closes.
 
+### Try Freehand mode
+
+Run `/clm config compaction freehand`. Instead of automatic reminders, the model gets
+one resource reading per request and decides when to edit `LIVE_CONTEXT.md`:
+
+```text
+[CLM] turn 1 | context ~1,234/65,536 | in 150 (cached 40) out 20 | $0.25 | elapsed 2.0m
+```
+
+Pi can still summarize near the window or after overflow. Manual commands still work.
+Use `/clm config compaction auto` to return to the default behavior.
+
 ## Docs
 
 - [How it works](docs/how-it-works.md) — the mirror, what runs without the model, the panel, safety.

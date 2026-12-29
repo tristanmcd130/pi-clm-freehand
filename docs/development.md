@@ -26,6 +26,17 @@ pi install /path/to/pi-clm
 Do not load pi-clm together with the original live-context extension; they share
 session entry types.
 
+## Comparing Freehand with auto
+
+Use fresh sessions with identical model, effort, tools, task, window, Pi reserve and
+steering. Change only `/clm config compaction auto` versus `freehand`. Try a short lookup
+and a multi-stage investigation with large intermediate logs and an exact value needed
+in the final answer. Check correctness first, including retention of that value.
+Compare peak prompt size, cumulative input, cache reads, output, known cost, elapsed
+time, voluntary edits and native fallback counts using session entries and `/clm`.
+Report failures too. No edits on a short task can be correct. A scripted provider checks
+request behavior but cannot establish real-model quality or savings.
+
 ## Releasing
 
 1. Set `version` in `package.json` and merge to `main`.
