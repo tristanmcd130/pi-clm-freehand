@@ -201,6 +201,11 @@ the rebuilt history at once, and a projection that such a mismatch had already r
 revived the same way on the next resume. When no recovery applies, the reset reason says
 what differs.
 
+**Summary cut.** `applyProjection().messages` already includes the raw suffix. The separate
+`suffix` locates the retained boundary; never append it again. For example, with an edited
+prefix followed by tool call `c`, result `c` and user marker B, keeping B summarizes the
+prefix and the call/result pair exactly once, without B. Size the entire view once before cutting.
+
 ## 7. Budget and reminders
 
 `src/budget.ts`. The budget is the `budget` setting (`PI_CLM_BUDGET`, or the panel /
