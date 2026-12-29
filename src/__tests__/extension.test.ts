@@ -1664,7 +1664,7 @@ describe("pi-clm entry point", () => {
 		const small = (id: string, at: number) => ({ role: "toolResult", toolCallId: id, toolName: "read", content: [{ type: "text", text: `${id}: 12 lines` }], isError: false, timestamp: at }) as LiveContextMessage;
 		const user: LiveContextMessage = { role: "user", content: "Find the parser bug.", timestamp: 1 };
 		const edited = [user, call("a", 2), { ...huge("a"), timestamp: 3 }, call("b", 4), { ...huge("b"), timestamp: 5 }];
-		const after = [call("c", 6), small("c", 7)]; // the turn after the edit, kept raw
+		const after = [call("c", 6), small("c", 7), { ...user, content: "Keep marker B", timestamp: 8 }]; // the turn after the edit, kept raw
 		const make = (summarize?: any) => {
 			const harness = createHarness([...edited, ...after].map((message, index) => ({ type: "message", id: `m${index + 1}`, parentId: index ? `m${index}` : null, message })));
 			harness.ctx.sessionManager.getLeafId = () => harness.branch.at(-1)?.id ?? null;
@@ -1710,6 +1710,7 @@ describe("pi-clm entry point", () => {
 				const summarized = JSON.stringify(calls[0].messagesToSummarize);
 				assert.ok(summarized.length < 5_000, `${reason}: the summary request carries the edited view (${summarized.length} chars), not 800k of raw history`);
 				assert.match(summarized, /a: 120 lines/);
+				assert.doesNotMatch(summarized, /c: 12 lines|Keep marker B/);
 				assert.equal(calls[0].previousSummary, undefined);
 				assert.equal(callOptions[0].customInstructions, reason === "manual" ? "focus on the parser" : undefined, "a /compact argument is passed on");
 				// Kept from the first message after the edit's source (m6), never inside it; the size
@@ -1725,6 +1726,17 @@ describe("pi-clm entry point", () => {
 				assert.equal(state.checkpoint, undefined, `${reason}: the saved edit is reset`);
 			} finally { await emit(harness, "session_shutdown", {}); }
 		}
+
+		const partial = make(async (preparation: any) => ({ summary: JSON.stringify(preparation.messagesToSummarize) }));
+		try {
+			await editBigResults(partial);
+			const event = compactEvent(partial, "manual", 64_000);
+			event.preparation.settings.keepRecentTokens = 1;
+			const { compaction } = (await emit(partial, "session_before_compact", event))[0];
+			assert.equal(compaction.firstKeptEntryId, "m8");
+			assert.equal(compaction.summary.match(/c: 12 lines/g)?.length, 1);
+			assert.doesNotMatch(compaction.summary, /Keep marker B/);
+		} finally { await emit(partial, "session_shutdown", {}); }
 
 		// A failing summary: Pi summarizes the raw history only if that request can fit; a raw
 		// history larger than the window would certainly fail, so the compaction is cancelled.
@@ -1788,6 +1800,7 @@ describe("pi-clm entry point", () => {
 				}))[0].compaction;
 				assert.equal(calls.length, 1, label);
 				// Everything is summarized, the last tool result included, and nothing visible is kept.
+				assert.equal(calls[0].messagesToSummarize.filter((m: LiveContextMessage) => m.timestamp === 6).length, 1);
 				assert.equal(calls[0].messagesToSummarize.at(-1).timestamp, 6, `${label}: the last message is summarized`);
 				const kept = harness.branch.slice(harness.branch.findIndex((entry) => entry.id === compaction.firstKeptEntryId));
 				assert.ok(kept.length > 0, `${label}: keeps from an entry on the branch`);
