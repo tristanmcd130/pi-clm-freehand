@@ -1727,6 +1727,38 @@ describe("pi-clm entry point", () => {
 			} finally { await emit(harness, "session_shutdown", {}); }
 		}
 
+		for (const mode of ["empty", "failure", "aborted", "placement", "success"]) {
+			const calls: string[] = [];
+			const h = make(async (_prep: unknown, _ctx: unknown, options: any) => {
+				calls.push(options.customInstructions);
+				if (mode === "failure") throw new Error("summary unavailable");
+				return { summary: mode === "empty" ? "" : "result" };
+			});
+			try {
+				await editBigResults(h);
+				await h.commands.get("clm").handler("config compaction freehand", h.ctx);
+				await h.commands.get("clm-compact").handler("keep fact", h.ctx);
+				assert.match(JSON.stringify(h.sentUserMessages), /keep fact/);
+				const event = compactEvent(h, "manual", 500, [user]);
+				if (mode === "aborted") event.signal = AbortSignal.abort();
+				if (mode === "placement") {
+					h.branch[0].message = { ...user, content: "another task" };
+					h.branch[7].message = { ...user, content: "different end" };
+				}
+				const result = (await emit(h, "session_before_compact", event))[0];
+				assert.deepEqual(calls, mode === "placement" ? [] : ["focus on the parser"]);
+				assert.equal(h.sentUserMessages.length, 1);
+				if (mode === "success") {
+					assert.equal(result.compaction.summary, "result");
+					await emit(h, "session_compact", { reason: "manual", compactionEntry: {} });
+				} else {
+					assert.deepEqual(result, { cancel: true });
+					assert.match(h.notifications.at(-1)!, /keeping the edited view/);
+				}
+				assert.equal(Boolean(h.branch.filter(e => e.customType === LIVE_CONTEXT_STATE).at(-1).data.checkpoint), mode !== "success");
+			} finally { await emit(h, "session_shutdown", {}); }
+		}
+
 		const restored = make();
 		try {
 			await editBigResults(restored);

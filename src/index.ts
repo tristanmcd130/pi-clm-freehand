@@ -1839,12 +1839,20 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		if (editingMode !== "clm" || !state.enabled || nativeCompaction === "off") return undefined;
 		const preparation = event.preparation;
 		const entries = event.branchEntries;
-		if (!preparation || !Array.isArray(entries)) return undefined;
+		const unsafeView = (why: string) => {
+			ctx.ui.notify(`pi-clm: cancelled compaction (${why}); keeping the edited view.`, "warning");
+			return { cancel: true } as const;
+		};
+		if (!preparation || !Array.isArray(entries)) {
+			return nativeCompaction === "freehand" && (state.checkpoint || observationCap.maxCharacters !== undefined)
+				? unsafeView("missing compaction context") : undefined;
+		}
 		const window = ctx.model?.contextWindow;
 		// When pi-clm cannot build the summary, Pi's own summary of the raw history is the last
 		// resort, but only if that request can fit: a raw history larger than the window is
 		// certain to fail and would cost one more request. Recorded either way.
 		const rawFallback = (why: string): { cancel: true } | undefined => {
+			if (nativeCompaction === "freehand") return unsafeView(why);
 			const rawTokens = [...(preparation.messagesToSummarize ?? []), ...(preparation.turnPrefixMessages ?? [])]
 				.reduce((total, message) => total + estimateTokens(message), 0);
 			const rawFits = !window || rawTokens < window;
@@ -1917,7 +1925,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		// placed.messages already includes the suffix. Cut before filtering or capping.
 		const cut = keptInSuffix < 0 ? placed.messages.length : placed.messages.length - placed.suffix.length + keptInSuffix;
 		const toSummarize = viewOf(placed.messages.slice(0, cut));
-		if (toSummarize.length === 0) return undefined;
+		if (toSummarize.length === 0) return nativeCompaction === "freehand" ? unsafeView("no safe prefix") : undefined;
 
 		const viewPreparation = {
 			...preparation,
@@ -1930,6 +1938,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 		};
 		try {
 			const result = await (options.summarizeCompaction ?? piSummarize)(viewPreparation, ctx, { customInstructions: event.customInstructions, signal: event.signal });
+			if (event.signal?.aborted && nativeCompaction === "freehand") return unsafeView("aborted");
 			if (!result?.summary?.trim()) return rawFallback("the summary came back empty");
 			// The size compacted is the view's (what the model saw), not the raw history's.
 			const tokensBefore = estimateRequestTokens(ctx, view);
@@ -1955,7 +1964,7 @@ export default function liveContextExtension(pi: ExtensionAPI, options: LiveCont
 			// size are pi-clm's.
 			return { compaction: { ...result, firstKeptEntryId, tokensBefore } };
 		} catch (error) {
-			if (event.signal?.aborted) return undefined;
+			if (event.signal?.aborted) return nativeCompaction === "freehand" ? unsafeView("aborted") : undefined;
 			return rawFallback(`the summary failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 160)}`);
 		}
 	}
