@@ -2095,6 +2095,37 @@ describe("pi-clm entry point", () => {
 		}
 	});
 
+	test("Freehand follows branch usage through edits, compaction and navigation", async () => {
+		const usage = { input: 100, cacheRead: 40, cacheWrite: 10, output: 20, cost: { total: 0.25 } };
+		const user = { role: "user", content: "large " + "x".repeat(12000), timestamp: 1 };
+		const reply = { role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop", usage, timestamp: 2 };
+		const prefix = [user, reply].map((message, i) => ({ type: "message", id: String(i), parentId: i ? "0" : null, message }));
+		const h = createHarness([...prefix]);
+		h.ctx.model = { contextWindow: 65536 };
+		h.ctx.sessionManager.getLeafId = () => h.branch.at(-1)?.id;
+		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "freehand" });
+		const reading = async () => (await emit(h, "context", { messages: [user, reply] }))[0].messages.at(-1).content;
+		await emit(h, "session_start", { reason: "fork" });
+		try {
+			const prompt = (await emit(h, "before_agent_start", { systemPrompt: "base" }))[0].systemPrompt;
+			const path = prompt.match(/mirrored at `([^`]+)`/)[1];
+			assert.match(await reading(), /turn 1 .*~3,\d+\/65,536 .*in 150/);
+			await writeFile(path, (await readFile(path, "utf8")).replace(user.content, "finding"));
+			await emit(h, "turn_end", {});
+			assert.match(await reading(), /turn 1 .*~\d{1,3}\/65,536 .*in 150/);
+			const compactionEntry = { type: "compaction", id: "c", parentId: h.branch.at(-1).id, usage, summary: "finding", firstKeptEntryId: "c" };
+			h.branch.push(compactionEntry);
+			await emit(h, "session_compact", { compactionEntry, reason: "manual" });
+			for (const reason of ["reload", "resume"]) {
+				await emit(h, "session_start", { reason });
+				assert.match(await reading(), /turn 1 .*in 300 .*\$0.50/);
+			}
+			h.branch.splice(2);
+			await emit(h, "session_tree", {});
+			assert.match(await reading(), /turn 1 .*in 150 .*\$0.25/);
+		} finally { await emit(h, "session_shutdown", {}); }
+	});
+
 	test("Freehand selection survives branch restore and resets to the configured policy", async () => {
 		const h = createHarness();
 		liveContextExtension(h.pi, { editingMode: "clm", nativeCompaction: "on" });
